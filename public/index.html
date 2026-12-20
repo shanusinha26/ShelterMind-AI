@@ -11,17 +11,18 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌂</span><span>ShelterMind<span class="brand-accent">.</span><small>HUMANITARIAN PLANNING</small></span></a>
-    <nav aria-label="Main navigation"><a href="#workspace">Workspace</a><a href="#history">Saved plans</a><span class="mode"><span></span> Rules preview</span></nav>
+    <nav aria-label="Main navigation"><a href="#workspace">Workspace</a><a href="#history">Saved plans</a><span class="mode"><span></span><span id="connection-status">Checking agent…</span></span></nav>
   </header>
   <main id="workspace">
     <section class="hero">
       <div class="hero-copy"><span class="eyebrow">SHELTER DESIGN WORKSPACE</span><h1>Plan with care.<br>Build with clarity.</h1><p>Translate a field brief into a conceptual shelter layout, transparent cost scenario and a human-review checklist.</p></div>
-      <div class="hero-note"><strong>Concept, not construction</strong><p>Every plan requires site-specific assessment and qualified review. This preview uses deterministic planning rules, not a live AI model.</p></div>
+      <div class="hero-note"><strong>Concept, not construction</strong><p>Every plan requires site-specific assessment and qualified review. Choose offline rules or an AI-assisted review when Gemini is configured.</p></div>
     </section>
     <div class="workspace-grid">
       <section class="panel brief-panel" aria-labelledby="brief-title">
         <div class="panel-title"><div><span class="kicker">Planning brief</span><h2 id="brief-title">Tell us the context</h2></div><button class="text-btn" id="example" type="button">Use example</button></div>
         <form id="brief" class="form" autocomplete="off">
+          <label>Planning mode<select name="mode" id="planning-mode"><option value="rules">Rules preview (local)</option><option value="agent" disabled>Gemini agent (requires API key)</option></select><small id="mode-help">Local mode works without an API key.</small></label>
           <label>Location<input name="location" maxlength="120" placeholder="e.g. Cox's Bazar, Bangladesh" required></label>
           <div class="field-row"><label>Household size<input name="household" type="number" min="1" max="20" value="4" required></label><label>Concept area (m²)<input name="area" type="number" min="12" max="300" step="any" placeholder="36" required></label></div>
           <label>Climate<select name="climate"><option value="tropical">Tropical</option><option value="arid">Arid</option><option value="cold">Cold</option><option value="temperate">Temperate</option></select></label>
@@ -29,6 +30,7 @@
           <label>Planning preferences <span class="optional">Optional</span><textarea name="preferences" rows="2" maxlength="500" placeholder="Privacy, accessibility, household routines…"></textarea></label>
           <div class="field-row"><label>Budget<input name="budget" type="number" min="1" max="100000000" step="any" required placeholder="Enter amount"></label><label>Currency<select name="currency"><option>INR</option><option>USD</option><option>EUR</option><option>BDT</option><option>KES</option></select></label></div>
           <label>Local planning rate / m² <span class="optional">Optional</span><input name="unitRate" type="number" min="1" max="10000000" step="any" placeholder="Your own estimated rate"><small>No rate is invented if you leave this blank.</small></label>
+          <div class="weather-options"><label class="check-label"><input id="weather-enabled" type="checkbox"> Include current modeled weather</label><p class="muted">Opt-in: sends public city/region to Open-Meteo. Do not submit private addresses or personal details.</p><div id="weather-fields" hidden><label>Public weather location<input id="weather-query" maxlength="100" placeholder="e.g. Ahmedabad, Gujarat"></label><label>Country code (optional)<input id="weather-country" maxlength="2" pattern="[A-Za-z]{2}" placeholder="IN"></label></div></div>
           <button id="generate" class="primary" type="submit">Generate concept <span aria-hidden="true">→</span></button>
           <p id="form-status" role="status" class="form-status"></p>
         </form>
@@ -44,6 +46,10 @@
           <ul class="legend" id="legend"></ul>
           <div class="section-divider"></div>
           <h3>Cost scenario</h3><div id="cost"></div>
+          <div id="agent-result" hidden><div class="section-divider"></div><h3>Agent review</h3><div id="agent-narrative"></div></div>
+          <div id="weather-result" hidden><div class="section-divider"></div><h3>Current weather context</h3><div id="weather-context"></div></div>
+          <div id="audit-result" hidden><div class="section-divider"></div><h3>Data integrity checks</h3><ul id="audit" class="checks"></ul></div>
+          <div id="trace-result" hidden><div class="section-divider"></div><h3>Tool execution trace</h3><ol id="trace" class="workflow"></ol></div>
           <div class="section-divider"></div>
           <h3>Planning workflow</h3><ol id="workflow" class="workflow"></ol>
           <div class="section-divider"></div>
@@ -54,6 +60,6 @@
     </div>
     <section class="panel history-panel" id="history" aria-labelledby="history-title"><div class="panel-title"><div><span class="kicker">Project library</span><h2 id="history-title">Saved concepts</h2></div><button id="refresh-history" class="secondary" type="button">Refresh</button></div><div id="history-list" class="history-list" aria-live="polite">Loading…</div></section>
   </main>
-  <footer><span>ShelterMind · Local planning preview</span><span>Never use as construction approval.</span></footer>
+  <footer><span>ShelterMind · Concept planning prototype</span><span>Never use as construction approval.</span></footer>
 </body>
 </html>

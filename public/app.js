@@ -16,7 +16,7 @@ async function api(url, options) {
   if (!response.ok) throw new Error(data.error || 'Request failed.');
   return data;
 }
-const money = (n, currency) => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
+const money = (n, currency) => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(n);
 
 function drawPlan() {
   if (!currentPlan) return;
@@ -59,17 +59,53 @@ function renderCost(plan) {
   cost.append(table, node('p', c.basis, 'muted'));
   if (c.status === 'over-budget') cost.append(node('p', 'The scenario exceeds the stated budget. Review the area, local rate or funding.', 'notice'));
 }
+const modeText=mode=>({ 'rules-preview':'Rules preview','rules-fallback':'Rules fallback','gemini-agent':'Gemini agent' })[mode]||'Concept preview';
+function renderEnhancements(plan){
+  const agent=plan.agent, w=plan.weather;
+  $('agent-result').hidden=!(agent?.requested);
+  $('agent-narrative').replaceChildren();
+  if(agent?.requested){
+    const box=node('div',undefined,'review-box');
+    if(agent.status==='completed'&&agent.summary){
+      box.append(node('p',agent.summary.summary));
+      for(const [label,items] of [['Planning priorities',agent.summary.priorities],['Questions for the field team',agent.summary.questions]]){
+        const list=node('ul');list.append(...items.map(s=>node('li',s)));box.append(node('h4',label),list);
+      }
+      box.append(node('p',`AI-generated draft (${agent.model}); not fact-checked or certified. Review before relying on it.`,'warning'));
+    }else box.append(node('p','Live AI review was unavailable or incomplete. The deterministic concept is saved; see the trace for what happened.','notice'));
+    $('agent-narrative').append(box);
+  }
+  $('weather-result').hidden=!w||w.status==='not-requested';
+  $('weather-context').replaceChildren();
+  if(w&&w.status!=='not-requested'){
+    const weatherBox=node('div',undefined,'review-box');
+    if(w.status==='available'){
+      weatherBox.append(node('strong',w.place));
+      const metrics=node('div',undefined,'weather-metrics');
+      metrics.append(stat('Temperature',`${w.temperatureC} °C`),stat('Humidity',`${w.relativeHumidityPct}%`),stat('Precipitation',`${w.precipitationMm} mm`),stat('Wind',`${w.windKmh} km/h`));
+      weatherBox.append(metrics,node('p',`Model time (UTC): ${w.modelTimeUtc} · Retrieved: ${new Date(w.checkedAt).toLocaleString()}`,'muted'));
+    }else if(w.candidates?.length){weatherBox.append(node('strong','Location not resolved'));const list=node('ul');list.append(...w.candidates.map(p=>node('li',p)));weatherBox.append(list);}
+    weatherBox.append(node('p',w.detail,w.status==='available'?'muted':'notice'));
+    if(w.sourceUrl){const link=node('a',w.source||'Weather provider','provider-link');link.href='https://open-meteo.com/en/docs';link.target='_blank';link.rel='noopener noreferrer';weatherBox.append(link);}
+    $('weather-context').append(weatherBox);
+  }
+  $('audit-result').hidden=!Array.isArray(plan.audit);
+  $('audit').replaceChildren(...(plan.audit||[]).map(c=>{const li=node('li',undefined,c.status);li.append(node('strong',`${c.label} · ${c.status}`),node('p',c.detail));return li;}));
+  $('trace-result').hidden=!(agent?.trace?.length);
+  $('trace').replaceChildren(...(agent?.trace||[]).map(t=>{const li=node('li');li.append(node('strong',t.tool.replaceAll('_',' ')),node('span',t.status,'trace-status'),node('p',t.detail),node('p',new Date(t.at).toLocaleTimeString(),'muted'));return li;}));
+}
 function render(plan) {
   currentPlan = plan;
   $('empty').hidden = true; $('result').hidden = false; $('download').disabled = false;
   $('plan-title').textContent = plan.title;
-  $('plan-meta').textContent = `${new Date(plan.createdAt).toLocaleString()} · Rules preview · ${plan.input.climate} climate`;
+  $('plan-meta').textContent = `${new Date(plan.createdAt).toLocaleString()} · ${modeText(plan.mode)} · ${plan.input.climate} climate`;
   $('stats').replaceChildren(stat('Concept area', `${plan.input.area} m²`), stat('Household', String(plan.input.household)), stat('Budget', money(plan.input.budget, plan.input.currency)));
   $('legend').replaceChildren(...plan.zones.map(z => node('li', `${z.name}: ${z.area} m²`, z.kind)));
   renderCost(plan);
   $('workflow').replaceChildren(...plan.workflow.map(s => { const li = node('li'); li.append(node('strong', s.stage), node('p', s.detail)); return li; }));
   $('checks').replaceChildren(...plan.checks.map(c => { const li = node('li', undefined, c.status); li.append(node('strong', c.label), node('p', c.note)); return li; }));
   $('disclaimer').textContent = plan.disclaimer;
+  renderEnhancements(plan);
   drawPlan();
 }
 
@@ -95,16 +131,25 @@ async function refreshHistory() {
 $('example').addEventListener('click', () => {
   const sample = { location: 'Example field site, India', household: '5', area: '36', climate: 'tropical', materials: 'Timber, bamboo, roofing sheets', preferences: 'Separate private area and accessible shared space', budget: '200000', currency: 'INR', unitRate: '4200' };
   for (const [key, value] of Object.entries(sample)) form.elements.namedItem(key).value = value;
+  $('weather-enabled').checked=false; updateWeatherFields();
   setStatus('Example values filled; the planning rate is fictional.');
 });
+function updateWeatherFields(){const checked=$('weather-enabled').checked;$('weather-fields').hidden=!checked;$('weather-query').required=checked;}
+$('weather-enabled').addEventListener('change',updateWeatherFields);
+$('planning-mode').addEventListener('change',()=>{$('mode-help').textContent=$('planning-mode').value==='agent'?'AI mode sends this planning brief to Google Gemini. Use only non-personal site information.':'Local rules operate without an LLM. Weather is separately opt-in.';});
+async function configuration(){
+  try{const status=await api('/api/health');const option=$('planning-mode').querySelector('option[value="agent"]');option.disabled=!status.agentAvailable;option.textContent=status.agentAvailable?'Gemini agent (tool calling)':'Gemini agent (API key needed)';$('connection-status').textContent=status.agentAvailable?'Gemini configured':'Rules preview';}
+  catch{$('connection-status').textContent='Service unavailable';}
+}
 form.addEventListener('submit', async e => {
   e.preventDefault();
   const input = Object.fromEntries(new FormData(form));
   input.materials = input.materials.split(',').map(x => x.trim()).filter(Boolean);
-  $('generate').disabled = true; setStatus('Creating concept…');
+  input.weather={enabled:$('weather-enabled').checked,query:$('weather-query').value.trim(),countryCode:$('weather-country').value.trim()};
+  $('generate').disabled = true; setStatus(input.mode==='agent'?'Agent is running bounded planning tools. This may take up to a minute…':'Creating concept…');
   try {
     const { plan } = await api('/api/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-    render(plan); setStatus('Concept generated and saved.'); await refreshHistory();
+    render(plan); setStatus(plan.mode==='rules-fallback'?'Agent unavailable; rule-based concept generated and saved.':'Concept generated and saved.'); await refreshHistory();
   } catch (error) { setStatus(error.message, true); }
   finally { $('generate').disabled = false; }
 });
@@ -117,4 +162,5 @@ $('download').addEventListener('click', () => {
 });
 $('refresh-history').addEventListener('click', refreshHistory);
 new ResizeObserver(drawPlan).observe($('floor-plan'));
+configuration();
 refreshHistory();
