@@ -40,3 +40,20 @@ test('ambiguous weather city is not silently resolved and replaces no missing va
   const w=await lookup({query:'Ambiguous city'});assert.equal(requests,1);assert.equal(w.status,'ambiguous');assert.equal(w.candidates.length,2);assert.equal(w.temperatureC,undefined);
   const unavailable=await createWeatherLookup({fetchImpl:async()=>{throw new Error('network failed');}})({query:'City'});assert.equal(unavailable.status,'unavailable');
 });
+
+test('explicit region disambiguates a city but an unmatched region never guesses',async()=>{
+  let calls=0;
+  const lookup=createWeatherLookup({now:when,fetchImpl:async(url)=>{
+    calls++;
+    if(url.hostname==='geocoding-api.open-meteo.com'){
+      assert.equal(url.searchParams.get('name'),'Ahmedabad');
+      return json({results:[city,{...city,admin1:'Uttar Pradesh',latitude:25}]});
+    }
+    assert.equal(url.searchParams.get('latitude'),'23.02');
+    return json({current:{time:'2026-12-20T11:45',temperature_2m:24,relative_humidity_2m:51,precipitation:0,wind_speed_10m:10}});
+  }});
+  const resolved=await lookup({query:'Ahmedabad, Gujarat, India',countryCode:'IN'});
+  assert.equal(resolved.status,'available');assert.equal(resolved.place,'Ahmedabad, Gujarat, India');assert.equal(calls,2);
+  const unmatched=await lookup({query:'Ahmedabad, Rajasthan',countryCode:'IN'});
+  assert.equal(unmatched.status,'unavailable');assert.equal(calls,3);assert.equal(unmatched.temperatureC,undefined);
+});

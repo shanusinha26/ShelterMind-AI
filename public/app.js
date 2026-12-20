@@ -100,11 +100,12 @@ function drawModel(){
 }
 function renderMaterials(plan){
   const grid=$('material-review');grid.replaceChildren();
+  const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,'').replace(/\s+/g,' ').trim();
   const notes=plan.agent?.status==='completed'?plan.agent.summary?.materialNotes||[]:[];
   for(const item of plan.materialReview||[]){
     const card=node('article',undefined,'material-card');card.append(node('strong',item.material),node('span','Unverified inventory','material-status'),node('p',item.question));
     const note=notes.find(x=>x.material===item.material);
-    if(note){const review=node('div',undefined,'ai-material-note');review.append(node('strong','Gemini review question'),node('p',note.note));card.append(review);}
+    if(note&&normalize(note.note)!==normalize(item.question)){const review=node('div',undefined,'ai-material-note');review.append(node('strong','Gemini review question'),node('p',note.note));card.append(review);}
     grid.append(card);
   }
   if(!notes.length)grid.append(node('p','AI material review is unavailable for this concept. Inventory questions are generated locally.','muted'));
@@ -192,7 +193,7 @@ $('weather-enabled').addEventListener('change',updateWeatherFields);
 $('planning-mode').addEventListener('change',()=>{$('mode-help').textContent=$('planning-mode').value==='agent'?'AI mode sends this planning brief to Google Gemini. Use only non-personal site information.':'Local rules operate without an LLM. Weather is separately opt-in.';});
 async function configuration(){
   try{const status=await api('/api/health');const option=$('planning-mode').querySelector('option[value="agent"]');option.disabled=!status.agentAvailable;option.textContent=status.agentAvailable?'Gemini agent (tool calling)':'Gemini agent (API key needed)';$('connection-status').textContent=status.agentAvailable?'Gemini configured':'Rules preview';
-    if(status.staticDemo){staticDemo=true;option.textContent='Gemini agent (local installation only)';$('connection-status').textContent='Portfolio demo';$('mode-help').textContent='Browser-only demo. Concepts are held in memory until you reload.';$('weather-enabled').disabled=true;$('weather-enabled').checked=false;updateWeatherFields();$('weather-enabled').closest('.weather-options').hidden=true;$('history-title').textContent='Session concepts';}}
+    if(status.staticDemo){staticDemo=true;option.textContent='Gemini agent (local installation only)';$('connection-status').textContent='Portfolio demo';$('mode-help').textContent='Browser-only demo. A fictional example is loaded; edit the brief to explore. Concepts reset on reload.';$('weather-enabled').disabled=true;$('weather-enabled').checked=false;updateWeatherFields();$('weather-enabled').closest('.weather-options').hidden=true;$('history-title').textContent='Session concepts';$('example').click();form.requestSubmit();}}
   catch{$('connection-status').textContent='Service unavailable';}
 }
 form.addEventListener('submit', async e => {

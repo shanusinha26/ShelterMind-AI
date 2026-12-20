@@ -11,6 +11,7 @@ async function jsonGet(url, fetchImpl, deadline) {
 }
 const placeName = p => [p.name, p.admin1, p.country].filter(Boolean).join(', ');
 const validCoord = p => Number.isFinite(p.latitude) && p.latitude >= -90 && p.latitude <= 90 && Number.isFinite(p.longitude) && p.longitude >= -180 && p.longitude <= 180;
+const comparable = value => String(value??'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
 
 export function createWeatherLookup({fetchImpl=fetch, now=()=>new Date()} = {}) {
   return async ({query, countryCode}) => {
@@ -19,9 +20,11 @@ export function createWeatherLookup({fetchImpl=fetch, now=()=>new Date()} = {}) 
     const deadline = AbortSignal.timeout(14000);
     try {
       const geocode = new URL('https://geocoding-api.open-meteo.com/v1/search');
-      geocode.search = new URLSearchParams({name:query,count:'5',language:'en',format:'json',...(countryCode ? {countryCode} : {})});
+      const [city,...regions]=query.split(',').map(s=>s.trim()).filter(Boolean);
+      if(!city||city.length<2)return {...base,status:'unavailable',detail:'Enter a city, optionally followed by its region.'};
+      geocode.search = new URLSearchParams({name:city,count:'10',language:'en',format:'json',...(countryCode ? {countryCode} : {})});
       const data = await jsonGet(geocode,fetchImpl,deadline);
-      const places = Array.isArray(data.results) ? data.results.filter(validCoord) : [];
+      const places = Array.isArray(data.results) ? data.results.filter(p=>validCoord(p)&&regions.every(region=>[p.admin1,p.admin2,p.admin3,p.admin4,p.country,p.country_code].map(comparable).includes(comparable(region)))) : [];
       if (!places.length) return {...base,status:'unavailable',detail:'No matching city was found. Check the city and country code.'};
       if (places.length !== 1) return {...base,status:'ambiguous',detail:'Multiple matching places. Refine the city name or region; no weather location was assumed.',candidates:places.map(placeName)};
       const place = places[0];

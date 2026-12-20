@@ -50,7 +50,7 @@ AI mode sends the non-personal validated brief and subsequent tool results to Go
 
 ### Include current weather (optional)
 
-Check **Include current modeled weather**, then enter a public city or region and optional two-letter country code. Only when selected, the server queries [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) and the [forecast API](https://open-meteo.com/en/docs). The preview reports the resolved place, model timestamp (UTC), retrieval time, temperature, humidity, precipitation and wind. Multiple matches or provider failures show an explicit status and never create fictional data. This is a non-commercial prototype; review provider terms and licensing before any production deployment. Current conditions are not a long-term climate or hazard assessment.
+Check **Include current modeled weather**, then enter a public city or region and optional two-letter country code. Only when selected, the server queries [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) and the [forecast API](https://open-meteo.com/en/docs). The preview reports the resolved place, model timestamp (UTC), retrieval time, temperature, humidity, precipitation and wind. Use a comma and exact region to disambiguate (e.g. Ahmedabad, Gujarat). Multiple matches or provider failures show an explicit status and never create fictional data. This is a non-commercial prototype; review provider terms and licensing before any production deployment. Current conditions are not a long-term climate or hazard assessment.
 
 ```bash
 npm test
@@ -66,7 +66,7 @@ npm test
 npm run demo:build
 ```
 
-Host only the generated `dist/` directory on a static HTTPS host. The demo reads the same planning modules in the browser, with no credentialed requests; select **Use example** for a fictional brief. Session concepts are in memory and vanish on reload. Only the static demo is appropriate for unauthenticated public viewing. The full local workspace and Gemini mode remain private. A hosted URL is not created by the build command.
+Host only the generated `dist/` directory on a static HTTPS host. The demo reads the same planning modules in the browser, with no credentialed requests; A fictional example is generated automatically; edit the brief or select **Use example** to restore the sample. Session concepts are in memory and vanish on reload. Only the static demo is appropriate for unauthenticated public viewing. The full local workspace and Gemini mode remain private. A hosted URL is not created by the build command.
 
 ## Architecture
 
