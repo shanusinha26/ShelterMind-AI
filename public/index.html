@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ShelterMind humanitarian concept planning workspace">
+  <title>ShelterMind — planning workspace</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌂</span><span>ShelterMind<span class="brand-accent">.</span><small>HUMANITARIAN PLANNING</small></span></a>
+    <nav aria-label="Main navigation"><a href="#workspace">Workspace</a><a href="#history">Saved plans</a><span class="mode"><span></span> Rules preview</span></nav>
+  </header>
+  <main id="workspace">
+    <section class="hero">
+      <div class="hero-copy"><span class="eyebrow">SHELTER DESIGN WORKSPACE</span><h1>Plan with care.<br>Build with clarity.</h1><p>Translate a field brief into a conceptual shelter layout, transparent cost scenario and a human-review checklist.</p></div>
+      <div class="hero-note"><strong>Concept, not construction</strong><p>Every plan requires site-specific assessment and qualified review. This preview uses deterministic planning rules, not a live AI model.</p></div>
+    </section>
+    <div class="workspace-grid">
+      <section class="panel brief-panel" aria-labelledby="brief-title">
+        <div class="panel-title"><div><span class="kicker">Planning brief</span><h2 id="brief-title">Tell us the context</h2></div><button class="text-btn" id="example" type="button">Use example</button></div>
+        <form id="brief" class="form" autocomplete="off">
+          <label>Location<input name="location" maxlength="120" placeholder="e.g. Cox's Bazar, Bangladesh" required></label>
+          <div class="field-row"><label>Household size<input name="household" type="number" min="1" max="20" value="4" required></label><label>Concept area (m²)<input name="area" type="number" min="12" max="300" step="any" placeholder="36" required></label></div>
+          <label>Climate<select name="climate"><option value="tropical">Tropical</option><option value="arid">Arid</option><option value="cold">Cold</option><option value="temperate">Temperate</option></select></label>
+          <label>Available materials<textarea name="materials" rows="2" placeholder="Bamboo, timber, sheets…" required></textarea><small>Separate materials with commas.</small></label>
+          <label>Planning preferences <span class="optional">Optional</span><textarea name="preferences" rows="2" maxlength="500" placeholder="Privacy, accessibility, household routines…"></textarea></label>
+          <div class="field-row"><label>Budget<input name="budget" type="number" min="1" max="100000000" step="any" required placeholder="Enter amount"></label><label>Currency<select name="currency"><option>INR</option><option>USD</option><option>EUR</option><option>BDT</option><option>KES</option></select></label></div>
+          <label>Local planning rate / m² <span class="optional">Optional</span><input name="unitRate" type="number" min="1" max="10000000" step="any" placeholder="Your own estimated rate"><small>No rate is invented if you leave this blank.</small></label>
+          <button id="generate" class="primary" type="submit">Generate concept <span aria-hidden="true">→</span></button>
+          <p id="form-status" role="status" class="form-status"></p>
+        </form>
+      </section>
+      <section class="panel output-panel" aria-labelledby="output-title">
+        <div class="panel-title"><div><span class="kicker">Planning output</span><h2 id="output-title">Shelter concept</h2></div><button type="button" class="secondary" id="download" disabled>Download JSON ↓</button></div>
+        <div id="empty" class="empty"><span class="empty-icon" aria-hidden="true">⌑</span><h3>Start with a planning brief</h3><p>Generate a concept to see zoning, cost assumptions and the review steps here.</p></div>
+        <div id="result" hidden>
+          <h3 id="plan-title"></h3><p id="plan-meta" class="muted"></p>
+          <div class="stats" id="stats"></div>
+          <div class="diagram-header"><h3>Concept zoning</h3><span>Not to scale</span></div>
+          <div class="diagram"><canvas id="floor-plan" aria-label="Illustrative zoning diagram showing private, shared living and service areas"></canvas></div>
+          <ul class="legend" id="legend"></ul>
+          <div class="section-divider"></div>
+          <h3>Cost scenario</h3><div id="cost"></div>
+          <div class="section-divider"></div>
+          <h3>Planning workflow</h3><ol id="workflow" class="workflow"></ol>
+          <div class="section-divider"></div>
+          <h3>Human review checklist</h3><ul id="checks" class="checks"></ul>
+          <p id="disclaimer" class="warning"></p>
+        </div>
+      </section>
+    </div>
+    <section class="panel history-panel" id="history" aria-labelledby="history-title"><div class="panel-title"><div><span class="kicker">Project library</span><h2 id="history-title">Saved concepts</h2></div><button id="refresh-history" class="secondary" type="button">Refresh</button></div><div id="history-list" class="history-list" aria-live="polite">Loading…</div></section>
+  </main>
+  <footer><span>ShelterMind · Local planning preview</span><span>Never use as construction approval.</span></footer>
+</body>
+</html>

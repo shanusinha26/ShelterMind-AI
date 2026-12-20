@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/server.js';
+import { openStore } from '../src/store.js';
+
+test('API saves, lists, retrieves plans; rejects invalid inputs and serves UI', async t => {
+  const store = openStore(':memory:');
+  const app = createApp(store);
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise(resolve => app.close(resolve)); store.close(); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const request = async (path, options) => { const res = await fetch(base + path, options); return { res, body: await res.json() }; };
+  const post = body => request('/api/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const brief = { location: 'Test site', household: 4, area: 36, climate: 'temperate', materials: ['timber'], preferences: '', currency: 'USD', budget: 5000, unitRate: 100 };
+  assert.equal((await request('/api/health')).body.status, 'ok');
+  assert.deepEqual((await request('/api/plans')).body.plans, []);
+  const created = await post(brief);
+  assert.equal(created.res.status, 201);
+  const id = created.body.plan.id;
+  assert.equal((await request('/api/plans')).body.plans[0].id, id);
+  assert.deepEqual((await request(`/api/plans/${id}`)).body.plan, created.body.plan);
+  assert.equal((await request('/api/plans/missing')).res.status, 404);
+  assert.equal((await post({ ...brief, area: -3 })).res.status, 400);
+  assert.equal((await request('/api/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{broken' })).res.status, 400);
+  assert.equal((await request('/api/plans', { method: 'POST', body: 'wrong' })).res.status, 400);
+  assert.equal((await request('/api/plans')).body.plans.length, 1);
+  const html = await fetch(base + '/');
+  assert.equal(html.status, 200);
+  assert.match(await html.text(), /ShelterMind/);
+  assert.ok(html.headers.get('content-security-policy'));
+  assert.equal((await fetch(base + '/src/server.js')).status, 404);
+});
