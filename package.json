@@ -1,6 +1,6 @@
 {
   "name": "sheltermind-ai",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Conceptual humanitarian shelter planning workspace",
@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "demo:build": "node scripts/build-demo.js"
   }
 }

@@ -1,6 +1,9 @@
+import {drawZoning,drawSchematic3D} from './visualization.js';
+import {api} from './transport.js';
 const $ = id => document.getElementById(id);
 const form = $('brief');
 let currentPlan = null;
+let staticDemo = false;
 const colors = { private: '#cadec5', shared: '#edd7b0', service: '#c8dbea' };
 
 function node(tag, text, className) {
@@ -10,12 +13,6 @@ function node(tag, text, className) {
   return el;
 }
 function setStatus(text, isError = false) { $('form-status').textContent = text; $('form-status').classList.toggle('error', isError); }
-async function api(url, options) {
-  const response = await fetch(url, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Request failed.');
-  return data;
-}
 const money = (n, currency) => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(n);
 
 function drawPlan() {
@@ -58,6 +55,59 @@ function renderCost(plan) {
   }
   cost.append(table, node('p', c.basis, 'muted'));
   if (c.status === 'over-budget') cost.append(node('p', 'The scenario exceeds the stated budget. Review the area, local rate or funding.', 'notice'));
+}
+function renderBriefSummary(plan){
+  const box=$('brief-summary');box.replaceChildren();
+  for(const [label,value] of [['Climate',plan.input.climate],['Inventory',plan.input.materials.join(', ')],['Planning preferences',plan.input.preferences||'None specified'],['Local rate',plan.input.unitRate===null?'Not provided':`${money(plan.input.unitRate,plan.input.currency)} / m²`]]){
+    const row=node('div',undefined,'brief-detail');row.append(node('strong',label),node('span',value));box.append(row);
+  }
+}
+function drawComparison(){
+  if(!currentPlan)return;
+  for(const canvas of $('comparison').querySelectorAll('canvas')){
+    const scenario=currentPlan.alternatives?.find(s=>s.id===canvas.dataset.scenario);
+    if(scenario)drawZoning(canvas,scenario.zones,{labels:false});
+  }
+}
+function renderComparison(plan){
+  const grid=$('comparison');grid.replaceChildren();
+  const select=$('model-scenario');select.replaceChildren();
+  for(const scenario of plan.alternatives||[]){
+    const option=node('option',scenario.label);option.value=scenario.id;select.append(option);
+    const card=node('article',undefined,'scenario-card');
+    const header=node('div',undefined,'scenario-heading');header.append(node('h4',scenario.label));
+    if(scenario.id==='baseline')header.append(node('span','Saved brief','scenario-badge'));
+    card.append(header,node('p',scenario.description,'scenario-description'));
+    const canvas=node('canvas',undefined,'mini-plan');canvas.dataset.scenario=scenario.id;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`${scenario.label} zoning diagram`);card.append(canvas);
+    const values=node('dl',undefined,'scenario-metrics');
+    const rows=[['Area',`${scenario.area} m²`],['Area per person',`${scenario.areaPerPerson} m²`],...scenario.zones.map(z=>[z.name,`${z.area} m²`]),['Estimated total',scenario.cost.status==='rate-needed'?'Rate needed':money(scenario.cost.total,scenario.cost.currency)],['Change vs original',scenario.delta===null?'Not available':`${scenario.delta>0?'+':''}${money(scenario.delta,scenario.cost.currency)}`]];
+    for(const [name,value] of rows){const row=node('div');row.append(node('dt',name),node('dd',value));values.append(row);}
+    card.append(values);
+    if(scenario.cost.status!=='rate-needed')card.append(node('p',scenario.cost.status==='within-budget'?'Within entered budget':'Exceeds entered budget',`scenario-status ${scenario.cost.status}`));
+    const button=node('button','Inspect in 3D','secondary scenario-view');button.type='button';button.addEventListener('click',()=>{select.value=scenario.id;drawModel();$('model-title').scrollIntoView({block:'start'});});card.append(button);
+    grid.append(card);
+  }
+  if(!select.options.length){const option=node('option','Original brief');option.value='baseline';select.append(option);}
+  select.value='baseline';drawComparison();drawModel();
+}
+function drawModel(){
+  if(!currentPlan)return;
+  const scenario=currentPlan.alternatives?.find(s=>s.id===$('model-scenario').value);
+  const yaw=Number($('rotation').value),tilt=Number($('tilt').value);
+  $('rotation-value').textContent=`${yaw}°`;$('tilt-value').textContent=`${tilt}°`;
+  $('model-caption').textContent=`Viewing ${scenario?.label||'Original brief'} · ${scenario?.area??currentPlan.input.area} m² · numbers label zone area`;
+  drawSchematic3D($('model-3d'),scenario?.zones||currentPlan.zones,yaw,tilt);
+}
+function renderMaterials(plan){
+  const grid=$('material-review');grid.replaceChildren();
+  const notes=plan.agent?.status==='completed'?plan.agent.summary?.materialNotes||[]:[];
+  for(const item of plan.materialReview||[]){
+    const card=node('article',undefined,'material-card');card.append(node('strong',item.material),node('span','Unverified inventory','material-status'),node('p',item.question));
+    const note=notes.find(x=>x.material===item.material);
+    if(note){const review=node('div',undefined,'ai-material-note');review.append(node('strong','Gemini review question'),node('p',note.note));card.append(review);}
+    grid.append(card);
+  }
+  if(!notes.length)grid.append(node('p','AI material review is unavailable for this concept. Inventory questions are generated locally.','muted'));
 }
 const modeText=mode=>({ 'rules-preview':'Rules preview','rules-fallback':'Rules fallback','gemini-agent':'Gemini agent' })[mode]||'Concept preview';
 function renderEnhancements(plan){
@@ -102,6 +152,9 @@ function render(plan) {
   $('stats').replaceChildren(stat('Concept area', `${plan.input.area} m²`), stat('Household', String(plan.input.household)), stat('Budget', money(plan.input.budget, plan.input.currency)));
   $('legend').replaceChildren(...plan.zones.map(z => node('li', `${z.name}: ${z.area} m²`, z.kind)));
   renderCost(plan);
+  renderBriefSummary(plan);
+  renderComparison(plan);
+  renderMaterials(plan);
   $('workflow').replaceChildren(...plan.workflow.map(s => { const li = node('li'); li.append(node('strong', s.stage), node('p', s.detail)); return li; }));
   $('checks').replaceChildren(...plan.checks.map(c => { const li = node('li', undefined, c.status); li.append(node('strong', c.label), node('p', c.note)); return li; }));
   $('disclaimer').textContent = plan.disclaimer;
@@ -138,7 +191,8 @@ function updateWeatherFields(){const checked=$('weather-enabled').checked;$('wea
 $('weather-enabled').addEventListener('change',updateWeatherFields);
 $('planning-mode').addEventListener('change',()=>{$('mode-help').textContent=$('planning-mode').value==='agent'?'AI mode sends this planning brief to Google Gemini. Use only non-personal site information.':'Local rules operate without an LLM. Weather is separately opt-in.';});
 async function configuration(){
-  try{const status=await api('/api/health');const option=$('planning-mode').querySelector('option[value="agent"]');option.disabled=!status.agentAvailable;option.textContent=status.agentAvailable?'Gemini agent (tool calling)':'Gemini agent (API key needed)';$('connection-status').textContent=status.agentAvailable?'Gemini configured':'Rules preview';}
+  try{const status=await api('/api/health');const option=$('planning-mode').querySelector('option[value="agent"]');option.disabled=!status.agentAvailable;option.textContent=status.agentAvailable?'Gemini agent (tool calling)':'Gemini agent (API key needed)';$('connection-status').textContent=status.agentAvailable?'Gemini configured':'Rules preview';
+    if(status.staticDemo){staticDemo=true;option.textContent='Gemini agent (local installation only)';$('connection-status').textContent='Portfolio demo';$('mode-help').textContent='Browser-only demo. Concepts are held in memory until you reload.';$('weather-enabled').disabled=true;$('weather-enabled').checked=false;updateWeatherFields();$('weather-enabled').closest('.weather-options').hidden=true;$('history-title').textContent='Session concepts';}}
   catch{$('connection-status').textContent='Service unavailable';}
 }
 form.addEventListener('submit', async e => {
@@ -149,7 +203,7 @@ form.addEventListener('submit', async e => {
   $('generate').disabled = true; setStatus(input.mode==='agent'?'Agent is running bounded planning tools. This may take up to a minute…':'Creating concept…');
   try {
     const { plan } = await api('/api/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-    render(plan); setStatus(plan.mode==='rules-fallback'?'Agent unavailable; rule-based concept generated and saved.':'Concept generated and saved.'); await refreshHistory();
+    render(plan); setStatus(staticDemo?'Concept generated for this browser session.':plan.mode==='rules-fallback'?'Agent unavailable; rule-based concept generated and saved.':'Concept generated and saved.'); await refreshHistory();
   } catch (error) { setStatus(error.message, true); }
   finally { $('generate').disabled = false; }
 });
@@ -161,6 +215,13 @@ $('download').addEventListener('click', () => {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 $('refresh-history').addEventListener('click', refreshHistory);
+$('report').addEventListener('click',()=>{if(currentPlan)window.print();});
+$('model-scenario').addEventListener('change',drawModel);
+for(const id of ['rotation','tilt'])$(id).addEventListener('input',drawModel);
+$('reset-model').addEventListener('click',()=>{$('rotation').value='35';$('tilt').value='40';drawModel();});
 new ResizeObserver(drawPlan).observe($('floor-plan'));
+new ResizeObserver(drawModel).observe($('model-3d'));
+new ResizeObserver(drawComparison).observe($('comparison'));
+window.addEventListener('beforeprint',()=>{drawPlan();drawModel();drawComparison();});
 configuration();
 refreshHistory();

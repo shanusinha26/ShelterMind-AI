@@ -43,13 +43,14 @@ export function validateInput(raw) {
 const round = n => Math.round(n * 100) / 100;
 
 // An illustrative zoning diagram, not an architectural or structural drawing.
-function makeZones(input) {
-  const privateShare = input.household > 5 ? 58 : 48;
+function makeZones(input, profile={}) {
+  const privateShare = profile.privateShare ?? (input.household > 5 ? 58 : 48);
+  const sharedShare = profile.sharedShare ?? 61;
   const rest = 100 - privateShare;
   const rects = [
     { name: 'Private zone', kind: 'private', x: 0, y: 0, width: privateShare, height: 100 },
-    { name: 'Shared living', kind: 'shared', x: privateShare, y: 0, width: rest, height: 61 },
-    { name: 'Service zone', kind: 'service', x: privateShare, y: 61, width: rest, height: 39 }
+    { name: 'Shared living', kind: 'shared', x: privateShare, y: 0, width: rest, height: sharedShare },
+    { name: 'Service zone', kind: 'service', x: privateShare, y: sharedShare, width: rest, height: 100-sharedShare }
   ];
   return rects.map(r => ({ ...r, area: round(input.area * r.width * r.height / 10000) }));
 }
@@ -62,9 +63,9 @@ function estimate(input) {
   return { status: total <= input.budget ? 'within-budget' : 'over-budget', currency: input.currency, budget: input.budget, base, reserve, total, remaining: round(input.budget - total), basis: 'User-entered rate × concept area, plus an illustrative 10% contingency. Not a supplier quote or bill of quantities.' };
 }
 
-export function createPlan(raw) {
+export function createPlan(raw, profile) {
   const input = validateInput(raw);
-  const zones = makeZones(input);
+  const zones = makeZones(input, profile);
   const cost = estimate(input);
   const checks = [
     { label: 'Climate context', note: climates[input.climate], status: 'review' },

@@ -7,9 +7,10 @@ import { openStore } from './store.js';
 import {createPlanningService} from './agent.js';
 import {createGeminiClient,DEFAULT_MODEL} from './gemini.js';
 import {createWeatherLookup} from './weather.js';
+import {withScenarioReview} from './scenarios.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]]);
+const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/transport.js',['transport.js','text/javascript; charset=utf-8']], ['/visualization.js',['visualization.js','text/javascript; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]]);
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -58,7 +59,7 @@ export function createApp(store,planning=createPlanningService()) {
       if (req.method === 'GET' && path.startsWith('/api/plans/')) {
         const id = path.slice('/api/plans/'.length);
         const plan = store.get(id);
-        return plan ? send(res, 200, { plan }) : send(res, 404, { error: 'Plan not found.' });
+        return plan ? send(res, 200, { plan:withScenarioReview(plan) }) : send(res, 404, { error: 'Plan not found.' });
       }
       if (req.method === 'GET' && assets.has(path)) {
         const [file, mime] = assets.get(path);

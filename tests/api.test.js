@@ -18,7 +18,9 @@ test('API saves, lists, retrieves plans; rejects invalid inputs and serves UI', 
   assert.deepEqual((await request('/api/plans')).body.plans, []);
   const created = await post(brief);
   assert.equal(created.res.status, 201);
-  assert.equal(created.body.plan.schemaVersion, 2);
+  assert.equal(created.body.plan.schemaVersion, 3);
+  assert.equal(created.body.plan.alternatives.length,3);
+  assert.equal(created.body.plan.materialReview[0].material,'timber');
   assert.equal(created.body.plan.audit[0].status, 'pass');
   const id = created.body.plan.id;
   assert.equal((await request('/api/plans')).body.plans[0].id, id);
@@ -37,12 +39,16 @@ test('API saves, lists, retrieves plans; rejects invalid inputs and serves UI', 
   assert.match(await html.text(), /ShelterMind/);
   assert.ok(html.headers.get('content-security-policy'));
   assert.equal((await fetch(base + '/src/server.js')).status, 404);
+  assert.equal((await fetch(base + '/visualization.js')).status, 200);
+  const older=store.save({...created.body.plan,schemaVersion:2,alternatives:undefined,materialReview:undefined});
+  const migrated=(await request(`/api/plans/${older.id}`)).body.plan;
+  assert.equal(migrated.schemaVersion,2);assert.equal(migrated.alternatives.length,3);assert.equal(migrated.materialReview.length,1);
 });
 
 test('HTTP agent route exposes configuration, persists tool results and serves its trace',async t=>{
   const store=openStore(':memory:');let turns=0;
   const planning=createPlanningService({gemini:{model:'mock-model',async interact(){
-    return ++turns===1?['calculate_cost','create_zones','review_concept','get_weather'].map(name=>({type:'function_call',id:name,name,arguments:{}})):[{type:'model_output',content:[{type:'text',text:JSON.stringify({summary:'Review the brief with the team.',priorities:['Confirm the inventory.'],questions:['What remains unverified?']})}]}];
+    return ++turns===1?['calculate_cost','create_zones','review_concept','review_materials','get_weather'].map(name=>({type:'function_call',id:name,name,arguments:{}})):[{type:'model_output',content:[{type:'text',text:JSON.stringify({summary:'Review the brief with the team.',priorities:['Confirm the inventory.'],questions:['What remains unverified?'],materialNotes:[{material:'timber',note:'Confirm local sourcing.'}]})}]}];
   }},weatherLookup:async()=>({status:'available',place:'Mock city',temperatureC:27,detail:'Simulated weather response'})});
   const app=createApp(store,planning);await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));
   t.after(async()=>{await new Promise(resolve=>app.close(resolve));store.close();});
